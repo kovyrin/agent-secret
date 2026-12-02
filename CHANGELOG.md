@@ -20,6 +20,13 @@ version numbers for public releases.
 - GitHub release notes are copied from the matching version section in this
 file before a release is published.
 
+## [0.1.4] - Pending
+
+### Fixed
+
+- Avoid Homebrew's deprecated cask hook methods while preserving the shared
+  installation lock and updater recovery callbacks used during upgrades.
+
 ## [0.1.3] - 2026-11-16
 
 ### Changed

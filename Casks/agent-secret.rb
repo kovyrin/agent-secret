@@ -121,14 +121,27 @@ cask "agent-secret" do
     transaction
   end
 
-  preflight do
+  # Declarative *_steps run in separate processes and cannot share this lease
+  # with an installed older cask or its at_exit rollback handler. Register the
+  # compatibility artifacts without invoking Homebrew's deprecated DSL methods.
+  # See docs/homebrew-transaction-hooks.md before changing this protocol.
+  transaction_hook = lambda do |phase, &block|
+    artifact_class = {
+      preflight:           ::Cask::Artifact::PreflightBlock,
+      postflight:          ::Cask::Artifact::PostflightBlock,
+      uninstall_preflight: ::Cask::Artifact::PreflightBlock,
+    }.fetch(phase)
+    artifacts.add(artifact_class.new(@cask, phase => block))
+  end
+
+  transaction_hook.call(:preflight) do
     acquire_installation.call(appdir)
   end
 
   app "Agent Secret.app"
   binary "#{appdir}/Agent Secret.app/Contents/Resources/bin/agent-secret"
 
-  postflight do
+  transaction_hook.call(:postflight) do
     transaction = acquire_installation.call(appdir)
     host = File.join(transaction.fetch(:path), "Agent Secret.app")
     cli = File.join(host, "Contents/Resources/bin/agent-secret")
@@ -145,7 +158,7 @@ cask "agent-secret" do
     end
   end
 
-  uninstall_preflight do
+  transaction_hook.call(:uninstall_preflight) do
     transaction = acquire_installation.call(appdir)
     transaction[:uninstalling] = true
     host = File.join(transaction.fetch(:path), "Agent Secret.app")

@@ -17,6 +17,8 @@ fail() {
 command -v brew >/dev/null 2>&1 || fail "missing required tool: brew"
 command -v cp >/dev/null 2>&1 || fail "missing required tool: cp"
 
+brew ruby "$script_dir/test-homebrew-cask-hooks.rb"
+
 if [[ ! -f "$cask" ]]; then
   fail "missing Homebrew cask: $cask"
 fi
