@@ -6,7 +6,7 @@
     <title>Docs · Agent Secret</title>
     <meta
       name="description"
-      content="Practical setup docs for Agent Secret with 1Password, Bitwarden Secrets Manager, project profiles, bounded sessions, validation, troubleshooting, and FAQ."
+      content="Set up Agent Secret on macOS or try the Omarchy preview with 1Password. Configure project profiles and validate requests without printing values."
     >
     <meta property="og:title" content="Docs · Agent Secret">
     <meta
@@ -21,7 +21,7 @@
     <link rel="canonical" href="https://agent-secret.sh/docs">
     <link rel="icon" href="assets/app-icon-180.png">
     <link rel="apple-touch-icon" href="assets/app-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20260608-1">
+    <link rel="stylesheet" href="styles.css?v=20261218-1">
   </head>
   <body class="legal-page docs-page">
     <header class="site-header" aria-label="Primary">
@@ -44,17 +44,17 @@
         <p class="eyebrow">Agent Secret docs</p>
         <h1 id="docs-title">Set up approved secret access for coding agents.</h1>
         <p class="lede">
-          Install the local macOS app, connect either 1Password or Bitwarden
-          Secrets Manager, keep references in project profiles, and validate
-          requests without printing secret values.
+          Install the macOS app for 1Password or Bitwarden Secrets Manager,
+          or <a href="#omarchy">try the Omarchy preview</a> with 1Password.
         </p>
-        <p class="legal-date">Last updated: June 16, 2026</p>
+        <p class="legal-date">Last updated: December 18, 2026</p>
       </section>
 
       <div class="docs-layout">
         <aside class="docs-sidebar" aria-label="Docs navigation">
           <nav>
-            <a href="#install">Install</a>
+            <a href="#install">macOS install</a>
+            <a href="#omarchy">Omarchy preview</a>
             <a href="#onepassword">1Password</a>
             <a href="#bitwarden">Bitwarden</a>
             <a href="#profiles">Profiles</a>
@@ -87,6 +87,40 @@ agent-secret doctor</code></pre>
               integration without resolving any item references.
               <code>agent-secret install-cli</code> also tries to refresh the
               local background helper after repairing the command symlink.
+            </p>
+          </section>
+
+          <section id="omarchy" class="docs-section">
+            <div class="section-kicker">Omarchy preview</div>
+            <h2>Try a one-time approval on Hyprland.</h2>
+            <p>
+              Start with the <a href="https://github.com/kovyrin/agent-secret/blob/omarchy/docs/omarchy.md">source build and vault-free test</a>.
+              Build the CLI and Qt Quick approver together. Keep both binaries
+              in the same directory and run <code>bin/agent-secret doctor</code>
+              from your checkout to check local prerequisites.
+            </p>
+            <p>
+              Install 1Password from the Omarchy menu, enable
+              <a href="#onepassword">desktop SDK integration</a> and specify
+              your account with <code>--account</code> or in your profile.
+              Use a disposable test field on a trusted desktop. Replace the
+              example account and reference below, then preview the request:
+            </p>
+            <div class="code-panel">
+              <pre><code>bin/agent-secret exec --dry-run \
+  --account Work --reason 'Check test field delivery' \
+  --secret CHECK_TOKEN=op://Example/Smoke/password \
+  -- /usr/bin/sh -c 'test -n "$CHECK_TOKEN"'</code></pre>
+            </div>
+            <p>
+              Remove <code>--dry-run</code> to open the prompt. Press Escape to
+              deny or Ctrl+Enter to approve once. After you authorize 1Password,
+              the command checks for a nonempty value without printing it.
+            </p>
+            <p>
+              The preview supports profiles, env files and <code>item describe</code>.
+              It runs without a background helper. Sessions, approval reuse,
+              Bitwarden and automatic updates are macOS-only.
             </p>
           </section>
 
@@ -130,7 +164,7 @@ agent-secret doctor</code></pre>
           </section>
 
           <section id="bitwarden" class="docs-section">
-            <div class="section-kicker">Bitwarden Secrets Manager</div>
+            <div class="section-kicker">Bitwarden Secrets Manager · macOS</div>
             <h2>Use <code>bws://</code> refs for Bitwarden secrets.</h2>
             <p>
               Bitwarden support uses the official Bitwarden-signed
@@ -209,7 +243,7 @@ profiles:
           </section>
 
           <section id="sessions" class="docs-section">
-            <div class="section-kicker">Sessions</div>
+            <div class="section-kicker">Sessions · macOS</div>
             <h2>Approve a bag once, then run bounded commands.</h2>
             <p>
               Sessions are for short workflows where an agent needs the same

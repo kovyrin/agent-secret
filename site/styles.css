@@ -31,6 +31,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
 }
 
 body {
@@ -1040,6 +1041,10 @@ li + li {
 }
 
 @media (max-width: 680px) {
+  html {
+    scroll-padding-top: 0;
+  }
+
   .site-header {
     position: static;
     flex-direction: column;
