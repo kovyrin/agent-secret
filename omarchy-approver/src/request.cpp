@@ -23,19 +23,21 @@ QString fail(QString *error, const QString &message) {
 QString Request::escape(const QString &untrusted) {
     QString out;
     out.reserve(untrusted.size());
-    for (const QChar c : untrusted) {
-        const ushort u = c.unicode();
-        if (c == '\n')
+    for (const char32_t u : untrusted.toUcs4()) {
+        if (u == '\\')
+            out += QStringLiteral("\\\\");
+        else if (u == '\n')
             out += QStringLiteral("\\n");
-        else if (c == '\t')
+        else if (u == '\t')
             out += QStringLiteral("\\t");
-        else if (c == '\r')
+        else if (u == '\r')
             out += QStringLiteral("\\r");
         else if (u < 0x20 || (u >= 0x7f && u < 0xa0) || u == 0x2028 || u == 0x2029
-                 || c.category() == QChar::Other_Format)
-            out += QStringLiteral("\\u%1").arg(u, 4, 16, QChar('0'));
+                 || QChar::category(u) == QChar::Other_Format)
+            out += u <= 0xffff ? QStringLiteral("\\u%1").arg(uint(u), 4, 16, QChar('0'))
+                               : QStringLiteral("\\U%1").arg(uint(u), 8, 16, QChar('0'));
         else
-            out += c;
+            out += QChar::fromUcs4(u);
     }
     return out;
 }
@@ -86,11 +88,10 @@ Request *Request::parse(const QByteArray &json, QString *error, QObject *parent)
     for (const QJsonValue &arg : o.value("command").toArray())
         argv << arg.toString();
     r->m_commandLine = escape(shellQuote(argv));
-    r->m_programPath = escape(o.value("resolved_executable").toString());
-    QString program = QFileInfo(o.value("resolved_executable").toString()).fileName();
-    if (!argv.isEmpty())
-        program = QFileInfo(argv.first()).fileName();
-    r->m_program = escape(program);
+    const QString resolved = o.value("resolved_executable").toString();
+    r->m_programPath = escape(resolved);
+    r->m_showProgramPath = !resolved.isEmpty() && resolved != argv.value(0);
+    r->m_program = escape(QFileInfo(resolved).fileName());
 
     for (const QJsonValue &value : resources) {
         const QJsonObject resource = value.toObject();

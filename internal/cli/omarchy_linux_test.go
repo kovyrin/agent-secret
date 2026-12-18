@@ -2,10 +2,15 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kovyrin/agent-secret/internal/audit"
 	"github.com/kovyrin/agent-secret/internal/daemon/approval"
@@ -30,7 +35,7 @@ func TestOmarchyExec(t *testing.T) {
 			var approver approval.Approver = &appApprover{decision: approval.Decision{Approved: tc.approve}}
 			if live {
 				// The approver built by omarchy-approver/scripts/build.
-				approver = nativeApprover{path: "../../omarchy-approver/build/agent-secret-approver"}
+				approver = pairedApprover(t, "../../omarchy-approver/build/agent-secret-approver")
 			}
 			args := []string{"exec", "--account", "Work", "--reason", "Synthetic test: " + tc.name,
 				"--secret", "OMARCHY_TEST=" + ref, "--", "/usr/bin/sh", "-c", `test "${#OMARCHY_TEST}" = 9 && exit 17; exit 18`}
@@ -94,6 +99,42 @@ func TestOmarchyNoDesktop(t *testing.T) {
 	}
 }
 
+func pairedApprover(t *testing.T, path string) nativeApprover {
+	t.Helper()
+	//nolint:gosec // G304: synthetic helper or opt-in local build.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return nativeApprover{path: path, digest: fmt.Sprintf("%x", sha256.Sum256(data))}
+}
+
+func TestNativeApproverIntegrity(t *testing.T) {
+	dir := t.TempDir()
+	body := `test "$1" = --check-health && test "$QML_DISABLE_DISK_CACHE" = 1 && test -z "$QT_PLUGIN_PATH"`
+	t.Setenv("QT_PLUGIN_PATH", dir)
+	writeExecutableBody(t, dir, "approver", body)
+	n := pairedApprover(t, filepath.Join(dir, "approver"))
+	if err := n.health(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutableBody(t, dir, "approver", "exit 0")
+	if err := n.health(t.Context()); err == nil {
+		t.Fatal("accepted replaced helper")
+	}
+}
+
+func TestNativeApproverExpired(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err := pairedApprover(t, "/usr/bin/false").Approve(ctx, approval.ApprovalRequestPayload{})
+	if !errors.Is(err, approval.ErrRequestExpired) {
+		t.Fatalf("unexpected expiry: %v", err)
+	}
+}
+
 func TestNativeApproverNeedsExplicitApproval(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
@@ -113,7 +154,7 @@ func TestNativeApproverNeedsExplicitApproval(t *testing.T) {
 			dir := t.TempDir()
 			writeExecutableBody(t, dir, "approver", "cat >/dev/null\n"+tc.script+"\n")
 			path := filepath.Join(dir, "approver")
-			decision, err := nativeApprover{path: path}.Approve(t.Context(), p)
+			decision, err := pairedApprover(t, path).Approve(t.Context(), p)
 			if decision.Approved != tc.approved || (err != nil) != tc.fails {
 				t.Fatalf("approved=%v err=%v", decision.Approved, err)
 			}

@@ -7,7 +7,7 @@ status 0, or exit status 1 for a denial, a close or an expiry.
 
 ```bash
 scripts/test                       # build into build/ and run the tests offscreen
-cp build/agent-secret-approver ../bin/
+../scripts/build-omarchy.sh        # build the matching CLI and dialog in ../bin/
 ```
 
 See [the Omarchy preview guide](../docs/omarchy.md) for keys and setup.

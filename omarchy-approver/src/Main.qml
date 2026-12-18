@@ -169,12 +169,13 @@ ApplicationWindow {
 
                     // Every caution together, so none hides another.
                     Rectangle {
+                        id: warningPanel
                         objectName: "warnings"
                         visible: request.warnings.length > 0
                         Layout.fillWidth: true
                         implicitHeight: warningList.implicitHeight + 20
                         radius: Math.min(4, theme.radius)
-                        color: Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.10)
+                        color: Qt.tint(theme.background, Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.10))
                         border.color: Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.45)
                         ColumnLayout {
                             id: warningList
@@ -190,10 +191,61 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     textFormat: Text.PlainText
                                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                                    color: theme.colors.red
+                                    objectName: "warningText"
+                                    color: theme.warningForeground(warningPanel.color)
                                     text: "\uf071  " + modelData
                                 }
                             }
+                        }
+                    }
+
+                    // Where and what runs.
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 14
+                        rowSpacing: 8
+
+                        Label {
+                            visible: request.exec
+                            Layout.alignment: Qt.AlignTop
+                            text: qsTr("Command")
+                            color: win.muted
+                        }
+                        ColumnLayout {
+                            visible: request.exec
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Label {
+                                objectName: "command"
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                text: win.breakable(request.commandLine)
+                                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                            }
+                            Label {
+                                objectName: "resolved"
+                                Layout.fillWidth: true
+                                visible: request.showProgramPath
+                                textFormat: Text.PlainText
+                                text: qsTr("runs %1").arg(win.breakable(request.programPath))
+                                color: win.muted
+                                font.pixelSize: 11
+                                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                            }
+                        }
+
+                        Label {
+                            Layout.alignment: Qt.AlignTop
+                            text: qsTr("Folder")
+                            color: win.muted
+                        }
+                        Label {
+                            objectName: "folder"
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: win.breakable(request.directory)
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         }
                     }
 
@@ -305,55 +357,6 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    // Where and what runs.
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: 14
-                        rowSpacing: 8
-
-                        Label {
-                            visible: request.exec
-                            Layout.alignment: Qt.AlignTop
-                            text: qsTr("Command")
-                            color: win.muted
-                        }
-                        ColumnLayout {
-                            visible: request.exec
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Label {
-                                objectName: "command"
-                                Layout.fillWidth: true
-                                textFormat: Text.PlainText
-                                text: win.breakable(request.commandLine)
-                                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                visible: request.programPath !== "" && !request.commandLine.startsWith(request.programPath)
-                                textFormat: Text.PlainText
-                                text: qsTr("runs %1").arg(win.breakable(request.programPath))
-                                color: win.muted
-                                font.pixelSize: 11
-                                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                            }
-                        }
-
-                        Label {
-                            Layout.alignment: Qt.AlignTop
-                            text: qsTr("Folder")
-                            color: win.muted
-                        }
-                        Label {
-                            objectName: "folder"
-                            Layout.fillWidth: true
-                            textFormat: Text.PlainText
-                            text: win.breakable(request.directory)
-                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         }
                     }
                 }

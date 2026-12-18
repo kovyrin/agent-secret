@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -194,7 +195,7 @@ private slots:
         std::unique_ptr<Request> r(Request::parse(payload(), &error));
         QVERIFY2(r, qPrintable(error));
         QVERIFY(r->exec());
-        QCOMPARE(r->program(), QString("sh"));
+        QCOMPARE(r->program(), QString("bash"));
         QCOMPARE(r->programPath(), QString("/usr/bin/bash"));
         QCOMPARE(r->commandLine(), QString("/usr/bin/sh -c 'test -n \"$TOKEN\"'"));
         QCOMPARE(r->secrets().size(), 1);
@@ -216,6 +217,8 @@ private slots:
         // A reason that fakes a second line or reverses text shows its escapes.
         QCOMPARE(Request::escape(QString("check\nApproved") + QChar(0x202e)), QString("check\\nApproved\\u202e"));
         QCOMPARE(Request::escape(QString("a") + QChar(0x200b) + "b"), QString("a\\u200bb"));
+        QCOMPARE(Request::escape("a\\nb"), QString("a\\\\nb"));
+        QCOMPARE(Request::escape(QStringLiteral("\U0001f600\U000e0061")), QStringLiteral("\U0001f600\\U000e0061"));
         QCOMPARE(Request::escape(QString::fromUtf8("café → ok")), QString::fromUtf8("café → ok"));
         // Argument boundaries survive: one argument with a space stays one.
         QCOMPARE(Request::shellQuote({"tool", "one two", "it's", "--x=1"}),
@@ -452,6 +455,72 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void healthCheckNeedsNeitherDesktopNorInput() {
+        QProcess check;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("QT_QPA_PLATFORM", "nonexistent");
+        check.setProcessEnvironment(env);
+        check.start(QCoreApplication::applicationDirPath() + "/agent-secret-approver", {"--check-health"});
+        QVERIFY(check.waitForFinished(5000));
+        QCOMPARE(check.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(check.exitCode(), 0);
+        QVERIFY(check.readAllStandardOutput().isEmpty());
+    }
+
+    void reviewDetails_data() {
+        QTest::addColumn<QString>("argv0");
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<bool>("showPath");
+        QTest::addColumn<QString>("palette");
+        QTest::addColumn<QColor>("ink");
+        QTest::newRow("prefix") << QString("/bin/bash2") << QString("/bin/bash") << true
+                                << QString("background=#111111\nred=#111111") << QColor("white");
+        QTest::newRow("quoted exact") << QString("/my tools/bash") << QString("/my tools/bash") << false
+                                      << QString("background=#ffffff\nred=#ffffff") << QColor("black");
+        // The red tint pushes the panel above the black/white crossover.
+        QTest::newRow("tinted") << QString("sh") << QString("/bin/bash") << true
+                                << QString("background=#747474\nred=#aaaaaa") << QColor("black");
+    }
+
+    void reviewDetails() {
+        QFETCH(QString, argv0);
+        QFETCH(QString, path);
+        QFETCH(bool, showPath);
+        QFETCH(QString, palette);
+        QFETCH(QColor, ink);
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.filePath("theme/colors.toml"), palette.toUtf8()));
+        Theme theme(dir.path());
+        Translator translator(dir.filePath("language"));
+        QJsonArray many;
+        for (int i = 0; i < 20; ++i)
+            many << QJsonObject{{"alias", QString("S%1").arg(i)}, {"ref", "op://V/I/f"}};
+        std::unique_ptr<Request> request(Request::parse(payload({{"command", QJsonArray{argv0, "-v"}},
+            {"resolved_executable", path}, {"resources", many}}), nullptr));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("request", request.get());
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *body = item(window->contentItem(), "body");
+        auto *resolved = item(body, "resolved");
+        QVERIFY(resolved);
+        QCOMPARE(resolved->isVisible(), showPath);
+        QCOMPARE(resolved->property("text").toString().remove(QChar(0x200b)), "runs " + path);
+        for (const auto *name : {"command", "folder"}) {
+            auto *field = item(body, name);
+            QVERIFY(field->mapToItem(body, QPointF(0, field->height())).y() <= body->height());
+            QVERIFY(field->mapToItem(item(body, "secrets"), QPointF()).y() < 0);
+        }
+        auto *warning = item(body, "warningText");
+        QVERIFY(warning && warning->isVisible());
+        QCOMPARE(warning->property("color").value<QColor>(), ink);
+    }
+
     void windowAnswersOnlyDeliberateKeys() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -480,7 +549,7 @@ private slots:
 
         // Fixed size, so Hyprland floats it.
         QCOMPARE(window->minimumSize(), window->maximumSize());
-        QCOMPARE(item(window->contentItem(), "headline")->property("text").toString(), QString("Run sh with 1 secret?"));
+        QCOMPARE(item(window->contentItem(), "headline")->property("text").toString(), QString("Run bash with 1 secret?"));
 
         // Before arming, even the approval chord does nothing.
         QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);

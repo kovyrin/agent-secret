@@ -34,9 +34,7 @@ git switch omarchy
 sudo pacman -S --needed gcc cmake qt6-base qt6-declarative qt6-wayland qt6-svg
 mise trust
 mise install go
-CGO_ENABLED=1 mise exec -- go build -o bin/agent-secret ./cmd/agent-secret
-omarchy-approver/scripts/test
-cp omarchy-approver/build/agent-secret-approver bin/
+scripts/build-omarchy.sh
 bin/agent-secret --help
 AGENT_SECRET_TEST_OMARCHY_UI=1 mise exec -- go test -count=1 -v \
   ./internal/cli -run '^TestOmarchyExec$'
@@ -47,8 +45,11 @@ the request and choose **Approve once** or press Ctrl+Enter. Expect both cases
 to pass.
 This uses a synthetic provider in the test binary only. No configuration,
 service or executable is installed by either build. Use `bin/agent-secret`
-directly to avoid replacing your normal CLI; it finds the approver beside
-itself, then in `/usr/bin`, never through `PATH`.
+directly to avoid replacing your normal CLI. The build pins the approver's
+SHA-256 in the CLI. Keep the matching binaries together and rebuild both
+after changes. This check cannot protect against replacement of the CLI itself.
+The preview uses the account's registered home directory for `HOME`, including
+for the approved child, so an agent cannot redirect the audit log or theme.
 
 ## The approval dialog
 
@@ -75,8 +76,9 @@ opens. Closing the window or letting the request expire denies it.
 
 Install 1Password with **Super + Shift + /** or **Install → Service →
 1Password**. Unlock it and enable **Settings → Developer → Integrate with
-other apps** under 1Password SDKs. `doctor` checks local prerequisites, not
-vault access. If it reports a missing library, check the package layout with
+other apps** under 1Password SDKs. `doctor` checks the matching approver and
+loads the dialog offscreen without accessing the vault. If it reports a
+missing library, check the package layout with
 `pacman -Ql 1password | grep libop_sdk_ipc_client`.
 
 ```bash

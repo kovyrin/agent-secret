@@ -16,6 +16,7 @@ class Request : public QObject {
     Q_PROPERTY(QString directory READ directory CONSTANT)
     Q_PROPERTY(QString program READ program CONSTANT)
     Q_PROPERTY(QString programPath READ programPath CONSTANT)
+    Q_PROPERTY(bool showProgramPath READ showProgramPath CONSTANT)
     Q_PROPERTY(QString commandLine READ commandLine CONSTANT)
     Q_PROPERTY(QVariantList secrets READ secrets CONSTANT)
     Q_PROPERTY(QStringList accounts READ accounts CONSTANT)
@@ -33,6 +34,7 @@ public:
     QString directory() const { return m_directory; }
     QString program() const { return m_program; }
     QString programPath() const { return m_programPath; }
+    bool showProgramPath() const { return m_showProgramPath; }
     QString commandLine() const { return m_commandLine; }
     QVariantList secrets() const { return m_secrets; }
     QStringList accounts() const { return m_accounts; }
@@ -63,6 +65,7 @@ private:
     void finish(bool approved);
 
     bool m_exec = true;
+    bool m_showProgramPath = false;
     QString m_requestID, m_reason, m_directory, m_program, m_programPath, m_commandLine;
     QVariantList m_secrets;
     QStringList m_accounts, m_warnings;

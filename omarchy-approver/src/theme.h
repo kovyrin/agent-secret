@@ -29,6 +29,7 @@ public:
 
     QColor accent() const { return color("accent"); }
     QColor accentForeground() const;
+    Q_INVOKABLE QColor warningForeground(const QColor &panel) const;
     QColor background() const { return color("background"); }
     QColor foreground() const { return color("foreground"); }
     QVariantMap colors() const;

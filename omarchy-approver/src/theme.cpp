@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -184,6 +185,15 @@ QVariantMap Theme::colors() const {
 // Black or white, whichever reads on the accent (WCAG relative luminance).
 QColor Theme::accentForeground() const {
     return luminance(accent()) > .179 ? QColor("black") : QColor("white");
+}
+
+// Keep the theme red when it meets WCAG AA on the tinted panel.
+QColor Theme::warningForeground(const QColor &panel) const {
+    const QColor red = color("red");
+    const double bg = luminance(panel), fg = luminance(red);
+    if ((std::max(bg, fg) + .05) / (std::min(bg, fg) + .05) >= 4.5)
+        return red;
+    return bg > .179 ? QColor("black") : QColor("white");
 }
 
 void Theme::reload() {

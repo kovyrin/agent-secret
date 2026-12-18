@@ -20,14 +20,24 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    const bool healthCheck = argc == 2 && QByteArrayView(argv[1]) == "--check-health";
+    if (healthCheck) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        qputenv("QT_QUICK_BACKEND", "software");
+    }
+
     // Requests are small; refusing anything larger keeps a runaway writer
     // from holding the dialog open.
     QFile input;
-    if (!input.open(stdin, QIODevice::ReadOnly)) {
+    if (!healthCheck && !input.open(stdin, QIODevice::ReadOnly)) {
         std::fputs("agent-secret-approver: cannot read the request\n", stderr);
         return 2;
     }
-    const QByteArray json = input.read(1 << 20);
+    const QByteArray json = healthCheck ? QByteArrayLiteral(R"({
+        "operation":"exec", "request_id":"health", "expires_at":"2000-01-01T00:00:00Z",
+        "command":["true"], "resolved_executable":"/usr/bin/true", "cwd":"/",
+        "reason":"Health check", "resources":[{"alias":"TEST", "ref":"synthetic"}]
+    })") : input.read(1 << 20);
 
     QGuiApplication app(argc, argv);
     // Closing the window answers through Request::deny; Qt's own quit on the
@@ -59,9 +69,13 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("request", request);
+    if (healthCheck)
+        engine.setInitialProperties({{"visible", false}});
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 2;
+    if (healthCheck)
+        return 0; // Never enter the approval event loop or emit a decision.
 
     // `omarchy agent look app` draws the window offscreen and saves it.
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {

@@ -3,14 +3,18 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 
 	"github.com/kovyrin/agent-secret/internal/audit"
 	"github.com/kovyrin/agent-secret/internal/daemon/approval"
@@ -172,8 +176,8 @@ func (a App) omarchyDoctor(ctx context.Context, jsonOutput bool) int {
 		}
 	}
 	check("wayland", os.Getenv("WAYLAND_DISPLAY") != "" && os.Getenv("XDG_RUNTIME_DIR") != "", "run from your Omarchy desktop")
-	_, err := approverPath()
-	check("approver", err == nil, "build omarchy-approver and put agent-secret-approver beside agent-secret")
+	err := nativeApprover{}.health(ctx)
+	check("approver", err == nil, "check Qt dependencies and rebuild both binaries with scripts/build-omarchy.sh")
 	_, err = os.Stat("/opt/1Password/libop_sdk_ipc_client.so")
 	check("1password_sdk_library", err == nil, "install 1Password from the Omarchy menu")
 	if jsonOutput {
@@ -193,25 +197,56 @@ func (a App) omarchyDoctor(ctx context.Context, jsonOutput bool) int {
 // status 0 together with the line "approved <request_id>" approves; a crash,
 // a bare exit 0 or any other output is never taken as approval.
 type nativeApprover struct {
-	// path overrides the lookup; tests point it at a fresh build.
-	path string
+	path, digest string
 }
 
-const approverName = "agent-secret-approver"
+// Set by scripts/build-omarchy.sh. An unpaired CLI cannot approve requests.
+var approverSHA256 string //nolint:gochecknoglobals // Set once at link time.
 
-// approverPath prefers the approver beside this executable, so a source build
-// uses its own, then the packaged one. Never $PATH, which the agent controls.
-func approverPath() (string, error) {
-	candidates := []string{"/usr/bin/" + approverName}
-	if self, err := os.Executable(); err == nil {
-		candidates = append([]string{filepath.Join(filepath.Dir(self), approverName)}, candidates...)
-	}
-	for _, path := range candidates {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
-			return path, nil
+func (n nativeApprover) health(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return n.run(ctx, nil, io.Discard, "offscreen")
+}
+
+func (n nativeApprover) run(ctx context.Context, input io.Reader, output io.Writer, platform string) error {
+	if n.path == "" {
+		self, err := os.Executable()
+		if err != nil {
+			return err
 		}
+		n.path = filepath.Join(filepath.Dir(self), "agent-secret-approver")
+		n.digest = approverSHA256
 	}
-	return "", fmt.Errorf("%s not found beside agent-secret or in /usr/bin", approverName)
+	f, err := os.OpenFile(n.path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return errors.New("invalid approver file")
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != n.digest {
+		return errors.New("unmatched approver build")
+	}
+	// Execute the open file, so replacing the directory entry after verification cannot redirect approval.
+	cmd := exec.CommandContext(ctx, "/proc/self/fd/3")
+	if platform == "offscreen" {
+		cmd.Args = append(cmd.Args, "--check-health")
+	}
+	cmd.ExtraFiles = []*os.File{f}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	cmd.Env = []string{"QT_QPA_PLATFORM=" + platform, "QML_DISABLE_DISK_CACHE=1",
+		"WAYLAND_DISPLAY=" + os.Getenv("WAYLAND_DISPLAY"), "XDG_RUNTIME_DIR=" + os.Getenv("XDG_RUNTIME_DIR"),
+		"HOME=" + os.Getenv("HOME"), "HYPRLAND_INSTANCE_SIGNATURE=" + os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
+		"LANG=C.UTF-8", "PATH=/usr/bin"}
+	cmd.Stdin, cmd.Stdout = input, output
+	return cmd.Run()
 }
 
 func (n nativeApprover) Approve(ctx context.Context, p approval.ApprovalRequestPayload) (approval.Decision, error) {
@@ -219,32 +254,15 @@ func (n nativeApprover) Approve(ctx context.Context, p approval.ApprovalRequestP
 	if display == "" || dir == "" {
 		return approval.Decision{}, errors.New("approval requires an Omarchy Wayland session")
 	}
-	path := n.path
-	if path == "" {
-		var err error
-		path, err = approverPath()
-		if err != nil {
-			return approval.Decision{}, fmt.Errorf("%w: %w", approval.ErrApproverLaunchFailed, err)
-		}
-	}
 	payload, err := json.Marshal(p)
 	if err != nil {
 		return approval.Decision{}, err
 	}
-	//nolint:gosec // G204: production uses only the CLI's sibling or /usr/bin, never request input or PATH.
-	cmd := exec.CommandContext(ctx, path)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	// A fixed environment: Qt loads plugins and styles from variables such as
-	// QT_PLUGIN_PATH and QML_IMPORT_PATH, so none are inherited from the agent.
-	// HOME finds the Omarchy theme and language, and the Hyprland signature
-	// lets the dialog match the window rounding.
-	cmd.Env = []string{"QT_QPA_PLATFORM=wayland", "WAYLAND_DISPLAY=" + display, "XDG_RUNTIME_DIR=" + dir,
-		"HOME=" + os.Getenv("HOME"), "HYPRLAND_INSTANCE_SIGNATURE=" + os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
-		"LANG=C.UTF-8", "PATH=/usr/bin"}
-	cmd.Stdin = bytes.NewReader(payload)
 	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	err = cmd.Run()
+	err = n.run(ctx, bytes.NewReader(payload), &stdout, "wayland")
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || (!p.ExpiresAt.IsZero() && !time.Now().Before(p.ExpiresAt)) {
+		return approval.Decision{}, approval.ErrRequestExpired
+	}
 	if ctx.Err() != nil {
 		return approval.Decision{}, ctx.Err()
 	}

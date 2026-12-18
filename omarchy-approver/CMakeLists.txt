@@ -30,7 +30,6 @@ target_link_libraries(approver_tests PRIVATE approver_core Qt6::Test)
 add_test(NAME approver_tests COMMAND approver_tests)
 set_tests_properties(approver_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
-# agent-secret looks for the approver next to its own executable first, then
-# in /usr/bin, so a package installs both into the same bin directory.
+# Install the paired CLI and approver into the same bin directory.
 include(GNUInstallDirs)
 install(TARGETS agent-secret-approver RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
