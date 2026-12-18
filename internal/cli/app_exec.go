@@ -71,22 +71,26 @@ func (a App) runExec(ctx context.Context, command Command) int {
 	}
 	defer func() { _ = client.Close() }()
 
-	interrupts := make(chan os.Signal, 2)
-	signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(interrupts)
-
 	reporter := daemonAuditReporter{
 		client:      client,
 		correlation: correlation,
 		stderr:      a.Stderr,
 	}
+	return a.runApprovedChild(ctx, command, payload.Env, reporter)
+}
+
+func (a App) runApprovedChild(ctx context.Context, command Command, env map[string]string, reporter execwrap.LifecycleReporter) int {
+	interrupts := make(chan os.Signal, 2)
+	signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(interrupts)
+
 	result, err := execwrap.Run(ctx, execwrap.Spec{
 		Path:         command.ExecRequest.ResolvedExecutable,
 		PathIdentity: command.ExecRequest.ExecutableIdentity,
 		Args:         command.ExecRequest.Command[1:],
 		Dir:          command.ExecRequest.CWD,
 		BaseEnv:      command.ExecEnv,
-		Env:          payload.Env,
+		Env:          env,
 		OverrideEnv:  command.ExecRequest.OverrideEnv,
 		Stdout:       a.Stdout,
 		Stderr:       a.Stderr,

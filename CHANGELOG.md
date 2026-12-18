@@ -22,6 +22,12 @@ file before a release is published.
 
 ## [0.1.4] - Pending
 
+### Added
+
+- Preview one-time 1Password approvals on Omarchy with a Wayland dialog,
+  `exec`, item metadata inspection and local diagnostics. See the
+  [Omarchy test instructions](docs/omarchy.md).
+
 ### Fixed
 
 - Avoid Homebrew's deprecated cask hook methods while preserving the shared

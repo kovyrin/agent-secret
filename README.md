@@ -7,6 +7,9 @@ child process.
 
 Website: <https://agent-secret.sh>
 
+Testing on Omarchy? Follow the [Omarchy preview guide](docs/omarchy.md)
+for the source build and a Wayland approval test without a live vault.
+
 ## Install
 
 Requirements:

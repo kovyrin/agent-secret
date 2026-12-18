@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"syscall"
@@ -125,6 +126,9 @@ func DefaultPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve user home: %w", err)
+	}
+	if runtime.GOOS == "linux" {
+		return filepath.Join(home, ".local", "state", "agent-secret", "audit.jsonl"), nil
 	}
 	return filepath.Join(home, "Library", "Logs", "agent-secret", "audit.jsonl"), nil
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -165,7 +166,11 @@ func TestOpenDefaultRejectsSymlinkAuditAncestorWithoutCreatingTargetPath(t *test
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	target := t.TempDir()
-	if err := os.Symlink(target, filepath.Join(home, "Library")); err != nil {
+	first, second := "Library", "Logs"
+	if runtime.GOOS == "linux" {
+		first, second = ".local", "state"
+	}
+	if err := os.Symlink(target, filepath.Join(home, first)); err != nil {
 		t.Fatalf("symlink audit ancestor: %v", err)
 	}
 
@@ -173,11 +178,8 @@ func TestOpenDefaultRejectsSymlinkAuditAncestorWithoutCreatingTargetPath(t *test
 	if !errors.Is(err, ErrInsecureAuditLog) {
 		t.Fatalf("expected insecure audit log error, got %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(target, "Logs")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("symlink target Logs stat = %v, want not exist", err)
-	}
-	if _, err := os.Stat(filepath.Join(target, "Logs", "agent-secret", "audit.jsonl")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("symlink target audit log stat = %v, want not exist", err)
+	if _, err := os.Stat(filepath.Join(target, second)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("symlink target subdirectory stat = %v, want not exist", err)
 	}
 }
 
@@ -565,6 +567,9 @@ func TestRejectInsecureOpenFileRejectsDirectoryHandle(t *testing.T) {
 }
 
 func expectedPath(home string) string {
+	if runtime.GOOS == "linux" {
+		return filepath.Join(home, ".local", "state", "agent-secret", "audit.jsonl")
+	}
 	return filepath.Join(home, "Library", "Logs", "agent-secret", "audit.jsonl")
 }
 
