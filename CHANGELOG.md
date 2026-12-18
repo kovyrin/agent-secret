@@ -24,8 +24,9 @@ file before a release is published.
 
 ### Added
 
-- Preview one-time 1Password approvals on Omarchy with a Wayland dialog,
-  `exec`, item metadata inspection and local diagnostics. See the
+- Preview one-time 1Password approvals on Omarchy with a native Qt Quick
+  approval dialog that follows the Omarchy theme, `exec`, item metadata
+  inspection and local diagnostics. See the
   [Omarchy test instructions](docs/omarchy.md).
 
 ### Fixed

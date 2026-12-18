@@ -9,8 +9,11 @@ It needs an account name. The app grants access per process, so expect a
 
 The macOS daemon authenticates requests with Mach messages and checks signed
 executables. Instead of weakening those checks, this preview runs the existing
-broker once inside the CLI. Zenity's GTK text dialog reads request metadata
-from stdin on Wayland and requires a checkbox before approval. No daemon,
+broker once inside the CLI. It asks through `agent-secret-approver`, a small
+Qt Quick dialog in `omarchy-approver/` that follows the Omarchy theme. The CLI
+writes the request as JSON to its stdin and runs it with a fixed environment.
+Approval is exit status 0 plus the line `approved <request_id>` on stdout;
+anything else, including a crash, counts as a denial. No daemon,
 sessions, reusable approvals, Bitwarden Keychain or macOS installer is involved.
 
 This is a test build. Trust the invoking environment, local user, compositor
@@ -28,20 +31,45 @@ toolchain and a C compiler, not the macOS build tasks.
 ```bash
 git fetch origin omarchy
 git switch omarchy
-sudo pacman -S --needed gcc zenity
+sudo pacman -S --needed gcc cmake qt6-base qt6-declarative qt6-wayland qt6-svg
 mise trust
 mise install go
 CGO_ENABLED=1 mise exec -- go build -o bin/agent-secret ./cmd/agent-secret
+omarchy-approver/scripts/test
+cp omarchy-approver/build/agent-secret-approver bin/
 bin/agent-secret --help
 AGENT_SECRET_TEST_OMARCHY_UI=1 mise exec -- go test -count=1 -v \
   ./internal/cli -run '^TestOmarchyExec$'
 ```
 
-Choose **Deny** on the first dialog. On the second, review the request,
-check the box and choose **Approve once**. Expect both cases to pass.
+Choose **Deny** or press Escape on the first dialog. On the second, review
+the request and choose **Approve once** or press Ctrl+Enter. Expect both cases
+to pass.
 This uses a synthetic provider in the test binary only. No configuration,
-service or executable is installed by the Go build. Use `bin/agent-secret`
-directly to avoid replacing your normal CLI.
+service or executable is installed by either build. Use `bin/agent-secret`
+directly to avoid replacing your normal CLI; it finds the approver beside
+itself, then in `/usr/bin`, never through `PATH`.
+
+## The approval dialog
+
+The dialog floats at a fixed size and fits its content. Nothing is shortened:
+long references, accounts, commands and folders wrap, and a reference moves
+under its alias when the two do not fit on one line. It shows the program,
+the agent's reason, each secret's alias and reference, the command and the
+folder, and a countdown that drains with the request's lifetime. Cautions for
+a mutable program, overridden variables, code-loading variables and six or
+more secrets appear together above the secrets. Line breaks and invisible
+characters in agent text show as escapes such as `\n`.
+
+| Key | Action |
+| --- | --- |
+| Escape | Deny |
+| Ctrl+Enter | Approve once |
+| Arrows, Page Up, Page Down | Scroll a tall request |
+
+Return and Space do nothing, so typing meant for another window cannot
+approve. Approval is also ignored for the first 600 ms after the dialog
+opens. Closing the window or letting the request expire denies it.
 
 ## Check the desktop integration
 
@@ -77,7 +105,8 @@ once, then verify the executable and account in 1Password before authorizing.
 Expect `delivered` and exit code 0. Run it again to confirm a fresh prompt.
 To test expiry, run `check_delivery --ttl 10s` and leave it unanswered.
 Review events locally in `~/.local/state/agent-secret/audit.jsonl`. Do not
-share the log unredacted. Remove `bin/agent-secret` to remove the preview.
+share the log unredacted. Remove `bin/agent-secret` and
+`bin/agent-secret-approver` to remove the preview.
 
 [omarchy]: https://omarchy.org/manual/commercial-apps-services/
 [sdk]: https://developer.1password.com/docs/sdks/desktop-app-integrations/

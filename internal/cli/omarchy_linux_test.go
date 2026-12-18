@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,7 +29,8 @@ func TestOmarchyExec(t *testing.T) {
 			app := NewApp(nil, &output, &output)
 			var approver approval.Approver = &appApprover{decision: approval.Decision{Approved: tc.approve}}
 			if live {
-				approver = zenityApprover{}
+				// The approver built by omarchy-approver/scripts/build.
+				approver = nativeApprover{path: "../../omarchy-approver/build/agent-secret-approver"}
 			}
 			args := []string{"exec", "--account", "Work", "--reason", "Synthetic test: " + tc.name,
 				"--secret", "OMARCHY_TEST=" + ref, "--", "/usr/bin/sh", "-c", `test "${#OMARCHY_TEST}" = 9 && exit 17; exit 18`}
@@ -92,15 +94,29 @@ func TestOmarchyNoDesktop(t *testing.T) {
 	}
 }
 
-func TestOmarchyPromptEscapesUntrustedText(t *testing.T) {
-	text := omarchyPrompt(approval.ApprovalRequestPayload{Operation: approval.ApprovalOperationExec,
-		Reason: "check\nApproved\u202e", Command: []string{"tool", "one two", "three"},
-		AllowMutableExecutable: true, CodeLoadingEnvironment: []string{"NODE_OPTIONS"},
-		Resources: []approval.ApprovalRequestedResource{{Alias: "TOKEN", Ref: "op://Example/Item/token", Account: "Work"}},
-	})
-	for _, part := range []string{`check\nApproved\u202e`, `"one two"`, "mutable", "NODE_OPTIONS", "TOKEN", "op://Example/Item/token", "Work"} {
-		if !strings.Contains(text, part) {
-			t.Errorf("missing %q", part)
-		}
+func TestNativeApproverNeedsExplicitApproval(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	p := approval.ApprovalRequestPayload{RequestID: "req_1"}
+	for _, tc := range []struct {
+		name, script string
+		approved     bool
+		fails        bool
+	}{
+		{"approved", "echo 'approved req_1'", true, false},
+		{"bare exit 0", "exit 0", false, true},
+		{"other request", "echo 'approved req_2'", false, true},
+		{"denied", "exit 1", false, false},
+		{"crashed", "kill -9 $$", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeExecutableBody(t, dir, "approver", "cat >/dev/null\n"+tc.script+"\n")
+			path := filepath.Join(dir, "approver")
+			decision, err := nativeApprover{path: path}.Approve(t.Context(), p)
+			if decision.Approved != tc.approved || (err != nil) != tc.fails {
+				t.Fatalf("approved=%v err=%v", decision.Approved, err)
+			}
+		})
 	}
 }

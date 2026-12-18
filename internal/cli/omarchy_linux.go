@@ -1,13 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 
 	"github.com/kovyrin/agent-secret/internal/audit"
@@ -37,7 +39,7 @@ request deadline. Each request requires a fresh Wayland approval. No sessions,
 approval reuse or Bitwarden. See docs/omarchy.md for setup and limitations.`
 
 func (a App) RunOmarchy(ctx context.Context, args []string) int {
-	return a.runOmarchy(ctx, args, zenityApprover{}, providerresolver.New(opresolver.NewDesktopPool(), nil))
+	return a.runOmarchy(ctx, args, nativeApprover{}, providerresolver.New(opresolver.NewDesktopPool(), nil))
 }
 
 func (a App) runOmarchy(ctx context.Context, args []string, approver approval.Approver, resolver broker.Resolver) int {
@@ -155,8 +157,6 @@ func (r localAuditReporter) CommandCompleted(ctx context.Context, result execwra
 	return r.broker.ReportCompleted(ctx, r.correlation, result.ExitCode, signal)
 }
 
-const zenityPath = "/usr/bin/zenity"
-
 func (a App) omarchyDoctor(ctx context.Context, jsonOutput bool) int {
 	log, ok := a.auditLogDoctorCheck(ctx, jsonOutput)
 	checks := []doctorCheck{log}
@@ -172,8 +172,8 @@ func (a App) omarchyDoctor(ctx context.Context, jsonOutput bool) int {
 		}
 	}
 	check("wayland", os.Getenv("WAYLAND_DISPLAY") != "" && os.Getenv("XDG_RUNTIME_DIR") != "", "run from your Omarchy desktop")
-	_, err := exec.LookPath(zenityPath)
-	check("zenity", err == nil, "install zenity with pacman")
+	_, err := approverPath()
+	check("approver", err == nil, "build omarchy-approver and put agent-secret-approver beside agent-secret")
 	_, err = os.Stat("/opt/1Password/libop_sdk_ipc_client.so")
 	check("1password_sdk_library", err == nil, "install 1Password from the Omarchy menu")
 	if jsonOutput {
@@ -188,20 +188,63 @@ func (a App) omarchyDoctor(ctx context.Context, jsonOutput bool) int {
 	return 0
 }
 
-type zenityApprover struct{}
+// nativeApprover asks through agent-secret-approver, a Qt Quick dialog that
+// follows the Omarchy theme. It reads the request as JSON on stdin. Only exit
+// status 0 together with the line "approved <request_id>" approves; a crash,
+// a bare exit 0 or any other output is never taken as approval.
+type nativeApprover struct {
+	// path overrides the lookup; tests point it at a fresh build.
+	path string
+}
 
-func (zenityApprover) Approve(ctx context.Context, p approval.ApprovalRequestPayload) (approval.Decision, error) {
+const approverName = "agent-secret-approver"
+
+// approverPath prefers the approver beside this executable, so a source build
+// uses its own, then the packaged one. Never $PATH, which the agent controls.
+func approverPath() (string, error) {
+	candidates := []string{"/usr/bin/" + approverName}
+	if self, err := os.Executable(); err == nil {
+		candidates = append([]string{filepath.Join(filepath.Dir(self), approverName)}, candidates...)
+	}
+	for _, path := range candidates {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return path, nil
+		}
+	}
+	return "", fmt.Errorf("%s not found beside agent-secret or in /usr/bin", approverName)
+}
+
+func (n nativeApprover) Approve(ctx context.Context, p approval.ApprovalRequestPayload) (approval.Decision, error) {
 	display, dir := os.Getenv("WAYLAND_DISPLAY"), os.Getenv("XDG_RUNTIME_DIR")
 	if display == "" || dir == "" {
 		return approval.Decision{}, errors.New("approval requires an Omarchy Wayland session")
 	}
-	cmd := exec.CommandContext(ctx, zenityPath, "--text-info", "--title=Agent Secret", "--width=680", "--height=480",
-		"--font=Monospace 11", "--checkbox=I reviewed this request", "--ok-label=Approve once", "--cancel-label=Deny")
+	path := n.path
+	if path == "" {
+		var err error
+		path, err = approverPath()
+		if err != nil {
+			return approval.Decision{}, fmt.Errorf("%w: %w", approval.ErrApproverLaunchFailed, err)
+		}
+	}
+	payload, err := json.Marshal(p)
+	if err != nil {
+		return approval.Decision{}, err
+	}
+	//nolint:gosec // G204: production uses only the CLI's sibling or /usr/bin, never request input or PATH.
+	cmd := exec.CommandContext(ctx, path)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	// Zenity accepts environment overrides for its exit codes. Never inherit them.
-	cmd.Env = []string{"GDK_BACKEND=wayland", "WAYLAND_DISPLAY=" + display, "XDG_RUNTIME_DIR=" + dir, "LANG=C.UTF-8", "PATH=/usr/bin"}
-	cmd.Stdin = strings.NewReader(omarchyPrompt(p))
-	err := cmd.Run()
+	// A fixed environment: Qt loads plugins and styles from variables such as
+	// QT_PLUGIN_PATH and QML_IMPORT_PATH, so none are inherited from the agent.
+	// HOME finds the Omarchy theme and language, and the Hyprland signature
+	// lets the dialog match the window rounding.
+	cmd.Env = []string{"QT_QPA_PLATFORM=wayland", "WAYLAND_DISPLAY=" + display, "XDG_RUNTIME_DIR=" + dir,
+		"HOME=" + os.Getenv("HOME"), "HYPRLAND_INSTANCE_SIGNATURE=" + os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
+		"LANG=C.UTF-8", "PATH=/usr/bin"}
+	cmd.Stdin = bytes.NewReader(payload)
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	err = cmd.Run()
 	if ctx.Err() != nil {
 		return approval.Decision{}, ctx.Err()
 	}
@@ -210,39 +253,10 @@ func (zenityApprover) Approve(ctx context.Context, p approval.ApprovalRequestPay
 		if errors.As(err, &exit) && exit.ExitCode() == 1 {
 			return approval.Decision{}, nil
 		}
-		return approval.Decision{}, fmt.Errorf("%w: check Zenity and Wayland with agent-secret doctor", approval.ErrApproverLaunchFailed)
+		return approval.Decision{}, fmt.Errorf("%w: check the approver and Wayland with agent-secret doctor", approval.ErrApproverLaunchFailed)
+	}
+	if stdout.String() != "approved "+p.RequestID+"\n" {
+		return approval.Decision{}, fmt.Errorf("%w: the approver gave no explicit approval", approval.ErrApproverLaunchFailed)
 	}
 	return approval.Decision{Approved: true}, nil
-}
-
-func omarchyPrompt(p approval.ApprovalRequestPayload) string {
-	var text strings.Builder
-	if p.Operation == approval.ApprovalOperationItemDescribe {
-		text.WriteString("Inspect 1Password item metadata once\n")
-	} else {
-		text.WriteString("Share secrets with one command\n")
-	}
-	fmt.Fprintf(&text, "Request expires at %s (%.0f seconds)\n\n", p.ExpiresAt.Format("15:04:05 MST"), p.RequestTTLSeconds)
-	if p.AllowMutableExecutable {
-		text.WriteString("Warning: mutable executable allowed\n")
-	}
-	if p.OverrideEnv {
-		fmt.Fprintf(&text, "Environment override enabled: %q\n", p.OverriddenAliases)
-	}
-	if len(p.CodeLoadingEnvironment) > 0 {
-		fmt.Fprintf(&text, "Code-loading variables: %q\n", p.CodeLoadingEnvironment)
-	}
-	fmt.Fprintf(&text, "Reason     %q\nDirectory  %q\n", p.Reason, p.CWD)
-	if p.Operation == approval.ApprovalOperationExec {
-		fmt.Fprintf(&text, "Program    %q\nCommand    %q\n", p.ResolvedExecutable, p.Command)
-	}
-	fmt.Fprintf(&text, "\n1Password (%d requested)\n", len(p.Resources))
-	for _, r := range p.Resources {
-		fmt.Fprintf(&text, "Account    %q\nReference  %q", r.Account, r.Ref)
-		if p.Operation == approval.ApprovalOperationExec {
-			fmt.Fprintf(&text, "  →  %q", r.Alias)
-		}
-		text.WriteString("\n\n")
-	}
-	return text.String()
 }

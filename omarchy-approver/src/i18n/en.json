@@ -1,0 +1,17 @@
+{
+  "%Ln secrets in one request": { "one": "%Ln secret in one request", "other": "%Ln secrets in one request" },
+  "Agent Secret": "Agent Secret",
+  "Approve once": "Approve once",
+  "Code-loading variables are set: %1": "Code-loading variables are set: %1",
+  "Command": "Command",
+  "Deny": "Deny",
+  "Esc deny · Ctrl+Enter approve": "Esc deny · Ctrl+Enter approve",
+  "Folder": "Folder",
+  "ITEMS": "ITEMS",
+  "Replaces variables already set: %1": "Replaces variables already set: %1",
+  "Run %1 with %Ln secrets?": { "one": "Run %1 with %Ln secret?", "other": "Run %1 with %Ln secrets?" },
+  "SECRETS": "SECRETS",
+  "Show the fields of %Ln items?": { "one": "Show the fields of %Ln item?", "other": "Show the fields of %Ln items?" },
+  "The program file can change before it runs": "The program file can change before it runs",
+  "runs %1": "runs %1"
+}
