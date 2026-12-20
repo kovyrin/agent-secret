@@ -37,6 +37,10 @@ file before a release is published.
 - Avoid Homebrew's deprecated cask hook methods while preserving the shared
   installation lock and updater recovery callbacks used during upgrades.
 
+### Security
+
+- Build with Go 1.26.12 for the `net/http` fix in GO-2026-7052.
+
 ## [0.1.3] - 2026-11-16
 
 ### Changed
