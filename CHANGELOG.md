@@ -20,14 +20,17 @@ version numbers for public releases.
 - GitHub release notes are copied from the matching version section in this
 file before a release is published.
 
-## [0.1.4] - Pending
+## [0.2.0] - Pending
 
 ### Added
 
-- Preview one-time 1Password approvals on Omarchy with a native Qt Quick
-  approval dialog that follows the Omarchy theme, `exec`, item metadata
-  inspection and local diagnostics. See the
-  [Omarchy test instructions](docs/omarchy.md).
+- Approve 1Password access one command at a time on Omarchy. The native
+  dialog follows your desktop theme and shows the resolved program, command,
+  folder and requested fields before you decide.
+- Use `exec` with profiles or env files, inspect fields with `item describe`
+  and check your setup with `doctor`. Follow the
+  [Omarchy source build guide](https://github.com/kovyrin/agent-secret/blob/v0.2.0/docs/omarchy.md).
+  Sessions, approval reuse, Bitwarden and automatic updates remain macOS-only.
 
 ### Fixed
 

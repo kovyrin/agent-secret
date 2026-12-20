@@ -6,7 +6,7 @@
     <title>Docs · Agent Secret</title>
     <meta
       name="description"
-      content="Set up Agent Secret on macOS or try the Omarchy preview with 1Password. Configure project profiles and validate requests without printing values."
+      content="Set up Agent Secret on macOS or Omarchy. Configure project profiles and validate requests without printing values."
     >
     <meta property="og:title" content="Docs · Agent Secret">
     <meta
@@ -45,16 +45,16 @@
         <h1 id="docs-title">Set up approved secret access for coding agents.</h1>
         <p class="lede">
           Install the macOS app for 1Password or Bitwarden Secrets Manager,
-          or <a href="#omarchy">try the Omarchy preview</a> with 1Password.
+          or <a href="#omarchy">set up Omarchy</a> with 1Password.
         </p>
-        <p class="legal-date">Last updated: December 18, 2026</p>
+        <p class="legal-date">Last updated: December 20, 2026</p>
       </section>
 
       <div class="docs-layout">
         <aside class="docs-sidebar" aria-label="Docs navigation">
           <nav>
             <a href="#install">macOS install</a>
-            <a href="#omarchy">Omarchy preview</a>
+            <a href="#omarchy">Omarchy</a>
             <a href="#onepassword">1Password</a>
             <a href="#bitwarden">Bitwarden</a>
             <a href="#profiles">Profiles</a>
@@ -91,10 +91,10 @@ agent-secret doctor</code></pre>
           </section>
 
           <section id="omarchy" class="docs-section">
-            <div class="section-kicker">Omarchy preview</div>
+            <div class="section-kicker">Omarchy</div>
             <h2>Try a one-time approval on Hyprland.</h2>
             <p>
-              Start with the <a href="https://github.com/kovyrin/agent-secret/blob/omarchy/docs/omarchy.md">source build and vault-free test</a>.
+              Start with the <a href="https://github.com/kovyrin/agent-secret/blob/v0.2.0/docs/omarchy.md">source build and vault-free test</a>.
               Build the CLI and Qt Quick approver together. Keep both binaries
               in the same directory and run <code>bin/agent-secret doctor</code>
               from your checkout to check local prerequisites.
@@ -118,7 +118,7 @@ agent-secret doctor</code></pre>
               the command checks for a nonempty value without printing it.
             </p>
             <p>
-              The preview supports profiles, env files and <code>item describe</code>.
+              On Omarchy you can use profiles, env files and <code>item describe</code>.
               It runs without a background helper. Sessions, approval reuse,
               Bitwarden and automatic updates are macOS-only.
             </p>

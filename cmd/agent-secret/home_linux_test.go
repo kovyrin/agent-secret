@@ -1,12 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kovyrin/agent-secret/internal/audit"
 )
+
+func TestOmarchyHelp(t *testing.T) {
+	var out bytes.Buffer
+	if run([]string{"help"}, &out, &out) != 0 || !strings.Contains(out.String(), "1Password on Omarchy.") ||
+		!strings.Contains(out.String(), "fresh Wayland approval") {
+		t.Fatalf("unexpected Omarchy guidance: %s", out.String())
+	}
+}
 
 func TestOmarchyHome(t *testing.T) {
 	u, err := user.Current()

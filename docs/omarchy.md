@@ -1,6 +1,6 @@
-# Omarchy preview
+# Agent Secret on Omarchy
 
-This branch targets a local, trusted Omarchy desktop, not a headless server.
+Use Agent Secret on a trusted Omarchy desktop running Hyprland.
 [Omarchy ships an installer for 1Password][omarchy]. The [1Password SDK][sdk]
 supports Linux desktop authorization over a Unix socket. The pinned Go SDK
 uses cgo to load `/opt/1Password/libop_sdk_ipc_client.so` on this installation.
@@ -8,29 +8,29 @@ It needs an account name. The app grants access per process, so expect a
 1Password prompt on each invocation.
 
 The macOS daemon authenticates requests with Mach messages and checks signed
-executables. Instead of weakening those checks, this preview runs the existing
-broker once inside the CLI. It asks through `agent-secret-approver`, a small
+executables. On Omarchy the CLI runs the broker once per request.
+It asks through `agent-secret-approver`, a small
 Qt Quick dialog in `omarchy-approver/` that follows the Omarchy theme. The CLI
 writes the request as JSON to its stdin and runs it with a fixed environment.
 Approval is exit status 0 plus the line `approved <request_id>` on stdout;
 anything else, including a crash, counts as a denial. No daemon,
 sessions, reusable approvals, Bitwarden Keychain or macOS installer is involved.
 
-This is a test build. Trust the invoking environment, local user, compositor
+Trust the invoking environment, local user, compositor
 and input devices. A desktop dialog does not isolate you from malicious code
-running as you or synthetic input. Only use disposable test data. As on macOS,
+running as you or synthetic input. Start with disposable test data. As on macOS,
 the approved child can disclose anything you give it. Keep values out of
 arguments and reasons, which appear in the metadata audit log.
 
 ## Build and test without a vault
 
-From a terminal inside Hyprland, run these commands in the checkout. Only
+From a terminal inside Hyprland, clone the release and build both programs. Only
 trust the mise configuration after reviewing it. You need the pinned Go
 toolchain and a C compiler, not the macOS build tasks.
 
 ```bash
-git fetch origin omarchy
-git switch omarchy
+git clone --branch v0.2.0 https://github.com/kovyrin/agent-secret.git
+cd agent-secret
 sudo pacman -S --needed gcc cmake qt6-base qt6-declarative qt6-wayland qt6-svg
 mise trust
 mise install go
@@ -48,7 +48,7 @@ service or executable is installed by either build. Use `bin/agent-secret`
 directly to avoid replacing your normal CLI. The build pins the approver's
 SHA-256 in the CLI. Keep the matching binaries together and rebuild both
 after changes. This check cannot protect against replacement of the CLI itself.
-The preview uses the account's registered home directory for `HOME`, including
+The CLI uses the account's registered home directory for `HOME`, including
 for the approved child, so an agent cannot redirect the audit log or theme.
 
 ## The approval dialog
@@ -108,7 +108,7 @@ Expect `delivered` and exit code 0. Run it again to confirm a fresh prompt.
 To test expiry, run `check_delivery --ttl 10s` and leave it unanswered.
 Review events locally in `~/.local/state/agent-secret/audit.jsonl`. Do not
 share the log unredacted. Remove `bin/agent-secret` and
-`bin/agent-secret-approver` to remove the preview.
+`bin/agent-secret-approver` to remove the local build.
 
 [omarchy]: https://omarchy.org/manual/commercial-apps-services/
 [sdk]: https://developer.1password.com/docs/sdks/desktop-app-integrations/

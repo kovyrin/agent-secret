@@ -10,4 +10,4 @@ scripts/test                       # build into build/ and run the tests offscre
 ../scripts/build-omarchy.sh        # build the matching CLI and dialog in ../bin/
 ```
 
-See [the Omarchy preview guide](../docs/omarchy.md) for keys and setup.
+See [the Omarchy guide](../docs/omarchy.md) for keys and setup.

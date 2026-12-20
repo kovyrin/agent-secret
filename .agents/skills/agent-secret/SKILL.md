@@ -50,10 +50,15 @@ Confirm the tool is available:
 
 ```bash
 agent-secret --help
-agent-secret agent-context --json
 agent-secret doctor
 ```
 
+On Omarchy, use 1Password with `--account`, `OP_ACCOUNT` or a profile account.
+Each `exec` or `item describe` request needs a fresh desktop approval. Validate
+commands with `exec --dry-run`. Skip macOS-only commands for agent context,
+sessions, approval reuse, Bitwarden, service management and updates.
+
+On macOS, run `agent-secret agent-context --json` to discover capabilities.
 Use `agent-secret update status --json` to inspect the installed app build.
 `agent-secret update check` opens the macOS update window. Background checks
 are on by default. The user can turn them off with **Check for updates

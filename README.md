@@ -1,14 +1,14 @@
 # Agent Secret
 
-Agent Secret is a local macOS approval broker for coding-agent secrets. It lets
+Agent Secret runs on macOS and Omarchy. It lets
 an agent request exact secret references, shows you a native approval
 prompt with the command and reason, then injects approved values only into that
 child process.
 
 Website: <https://agent-secret.sh>
 
-Testing on Omarchy? Follow the [Omarchy preview guide](docs/omarchy.md)
-for the source build and a Wayland approval test without a live vault.
+On Omarchy, follow the [source build guide](docs/omarchy.md) for one-time
+1Password approvals on Hyprland. The instructions below cover macOS.
 
 ## Install
 

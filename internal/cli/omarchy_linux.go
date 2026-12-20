@@ -26,7 +26,7 @@ import (
 	"github.com/kovyrin/agent-secret/internal/secretref"
 )
 
-const omarchyHelp = `agent-secret controls short-lived local access to 1Password on Omarchy (preview).
+const omarchyHelp = `agent-secret controls short-lived local access to 1Password on Omarchy.
 
 Commands:
   agent-secret doctor
