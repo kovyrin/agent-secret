@@ -3,8 +3,8 @@
 require "tempfile"
 
 cask "agent-secret" do
-  version "0.1.3"
-  sha256 "51449a5e75cb47cc9d41b1d366fa49df581161bb9d00facb3a2a07105ecce18c"
+  version "0.2.0"
+  sha256 "bfe63959486edb454bbf6e5359224a80e896eaab445dae19fffe13d197ce6159"
 
   url "https://github.com/kovyrin/agent-secret/releases/download/v#{version}/Agent-Secret-v#{version}-macos-arm64.dmg"
   name "Agent Secret"
